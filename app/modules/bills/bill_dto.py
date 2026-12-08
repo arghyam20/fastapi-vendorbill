@@ -68,8 +68,7 @@ class BillSchema(BaseModel):
 class BillUploadData(BillSchema):
     """Response payload for POST /api/v1/bills/upload."""
 
-    bill_id: int
-    vendor_id: int
+    bill_id: int | None = None
     extraction_status: str
     review_status: str
     confidence_score: JsonDecimal | None = None

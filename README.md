@@ -25,7 +25,7 @@ python -m venv .venv
 # Linux / macOS
 source .venv/bin/activate
 
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 ### 2. Configure Environment
@@ -51,32 +51,29 @@ CREATE DATABASE vendor_bill_ai CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
 ```bash
-alembic upgrade head
+python -m alembic upgrade head
 python -m app.database.seed
 ```
 
 ### 4. Run the Application
 
 ```bash
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload --port 1001
+# or:
+python -m app
 ```
 
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
+- Swagger UI: `http://127.0.0.1:1001/docs`
+- OpenAPI JSON: `http://127.0.0.1:1001/openapi.json`
 
-## Implemented APIs
+## Implemented API
 
-### 1. Upload Bill and Extract Data
+### Upload Bill and Extract Data
 - **POST** `/api/v1/bills/upload` (`multipart/form-data`)
-  - `vendor_id` (int)
   - `bill_file` (file: `.pdf`, `.jpg`, `.jpeg`, `.png`, `.xlsx`, `.xls`)
-
-### 2. List Bills
-- **GET** `/api/v1/bills`
-  - Query params: `page`, `page_size`, `invoice_number`, `vendor_name`, `vendor_id`, `processing_status`, `invoice_date_from`, `invoice_date_to`
 
 ## Running Tests
 
 ```bash
-pytest -v
+python -m pytest -v
 ```

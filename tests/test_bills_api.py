@@ -20,16 +20,15 @@ from tests.conftest import (
 )
 
 
-def test_swagger_docs_and_only_two_apis(client: TestClient) -> None:
+def test_swagger_docs_and_upload_api_only(client: TestClient) -> None:
     docs_resp = client.get("/docs")
     assert docs_resp.status_code == 200
 
     openapi_resp = client.get("/openapi.json")
     assert openapi_resp.status_code == 200
     paths = openapi_resp.json()["paths"]
-    assert set(paths.keys()) == {"/api/v1/bills/upload", "/api/v1/bills"}
+    assert set(paths.keys()) == {"/api/v1/bills/upload"}
     assert "post" in paths["/api/v1/bills/upload"]
-    assert "get" in paths["/api/v1/bills"]
 
 
 def test_upload_digital_pdf_invoice_and_db_persistence(
@@ -87,7 +86,6 @@ def test_upload_digital_pdf_invoice_and_db_persistence(
     )
     resp = client.post(
         "/api/v1/bills/upload",
-        data={"vendor_id": "1"},
         files={"bill_file": ("apex_invoice.pdf", pdf_bytes, "application/pdf")},
     )
     assert resp.status_code == 201
@@ -100,17 +98,14 @@ def test_upload_digital_pdf_invoice_and_db_persistence(
     assert data["extraction_status"] == "completed"
     assert data["review_status"] == "approved"
     assert data["amount_details"]["grand_total"] == 1180
+    assert data["bill_id"] is None
     assert "file_path" not in data
 
-    # Verify DB storage across all 4 tables
-    bill_id = data["bill_id"]
-    assert db_session.query(Bill).filter(Bill.id == bill_id).count() == 1
-    assert db_session.query(BillItem).filter(BillItem.bill_id == bill_id).count() == 1
-    doc = db_session.query(BillDocument).filter(BillDocument.bill_id == bill_id).one()
-    assert doc.original_filename == "apex_invoice.pdf"
-    log = db_session.query(ExtractionLog).filter(ExtractionLog.bill_id == bill_id).one()
-    assert "APEX-2026-001" in (log.extracted_text or "")
-    assert log.raw_ai_response is not None
+    # Verify upload does NOT store records in the database
+    assert db_session.query(Bill).count() == 0
+    assert db_session.query(BillItem).count() == 0
+    assert db_session.query(BillDocument).count() == 0
+    assert db_session.query(ExtractionLog).count() == 0
 
 
 def test_upload_image_and_handwritten_bill_uses_vision(
@@ -152,7 +147,6 @@ def test_upload_image_and_handwritten_bill_uses_vision(
     )
     resp = client.post(
         "/api/v1/bills/upload",
-        data={"vendor_id": "2"},
         files={"bill_file": ("handwritten_bill.jpg", jpg_bytes, "image/jpeg")},
     )
     assert resp.status_code == 201
@@ -201,7 +195,6 @@ def test_upload_scanned_pdf_invoice(client: TestClient, monkeypatch) -> None:
     )
     resp = client.post(
         "/api/v1/bills/upload",
-        data={"vendor_id": "3"},
         files={"bill_file": ("scanned.pdf", scanned_pdf, "application/pdf")},
     )
     assert resp.status_code == 201
@@ -254,7 +247,6 @@ def test_upload_excel_invoice(client: TestClient, monkeypatch) -> None:
     )
     resp = client.post(
         "/api/v1/bills/upload",
-        data={"vendor_id": "2"},
         files={
             "bill_file": (
                 "novatech.xlsx",
@@ -305,7 +297,6 @@ def test_missing_fields_and_incorrect_calculations_flagged_for_manual_review(
     pdf_bytes = make_pdf_bytes(["Partial Invoice", "Valve 10 x 100"])
     resp = client.post(
         "/api/v1/bills/upload",
-        data={"vendor_id": "1"},
         files={"bill_file": ("partial.pdf", pdf_bytes, "application/pdf")},
     )
     assert resp.status_code == 201
@@ -317,64 +308,52 @@ def test_missing_fields_and_incorrect_calculations_flagged_for_manual_review(
     assert len(data["validation_warnings"]) >= 3
 
 
-def test_duplicate_invoice_flagged_for_manual_review(
-    client: TestClient, monkeypatch
-) -> None:
-    ai_bill = AIExtractedBill(
-        vendor_details=AIVendorDetails(vendor_name="Apex Industrial Supplies Pvt Ltd"),
+def test_duplicate_invoice_flagged_for_manual_review() -> None:
+    from decimal import Decimal
+    from app.modules.bills.bill_dto import (
+        AmountDetailsSchema,
+        BillItemSchema,
+        BillSchema,
+        VendorDetailsSchema,
+    )
+    from app.modules.bills.extraction.validator import BillValidator
+
+    bill = BillSchema(
+        vendor_details=VendorDetailsSchema(
+            vendor_name="Apex Industrial Supplies Pvt Ltd"
+        ),
         invoice_number="DUP-101",
         invoice_date="2026-07-01",
         items=[
-            AIBillItem(
+            BillItemSchema(
                 item_name="Pipe",
-                quantity=1,
-                rate=100,
-                tax_amount=0,
-                discount=0,
-                total=100,
+                quantity=Decimal("1"),
+                rate=Decimal("100"),
+                tax_amount=Decimal("0"),
+                discount=Decimal("0"),
+                total=Decimal("100"),
             )
         ],
-        amount_details=AIAmountDetails(
-            subtotal=100,
-            discount=0,
-            tax_amount=0,
-            other_charges=0,
-            grand_total=100,
+        amount_details=AmountDetailsSchema(
+            subtotal=Decimal("100"),
+            discount=Decimal("0"),
+            tax_amount=Decimal("0"),
+            other_charges=Decimal("0"),
+            grand_total=Decimal("100"),
             currency="INR",
         ),
-        confidence_score=0.95,
     )
-    monkeypatch.setattr(
-        OpenAIClientWrapper,
-        "create_structured_completion",
-        make_mock_openai_factory(ai_bill),
+    result = BillValidator().validate(
+        bill, is_duplicate=True, confidence_score=Decimal("0.95")
     )
-
-    pdf_bytes = make_pdf_bytes(["Invoice DUP-101", "Pipe 100"])
-    first = client.post(
-        "/api/v1/bills/upload",
-        data={"vendor_id": "1"},
-        files={"bill_file": ("dup1.pdf", pdf_bytes, "application/pdf")},
-    )
-    assert first.status_code == 201
-    assert first.json()["data"]["review_status"] == "approved"
-
-    second = client.post(
-        "/api/v1/bills/upload",
-        data={"vendor_id": "1"},
-        files={"bill_file": ("dup2.pdf", pdf_bytes, "application/pdf")},
-    )
-    assert second.status_code == 201
-    second_data = second.json()["data"]
-    assert second_data["review_status"] == "manual_review"
-    assert any("Duplicate" in w for w in second_data["validation_warnings"])
+    assert result.review_status == "manual_review"
+    assert any("Duplicate" in w for w in result.warnings)
 
 
 def test_file_validation_and_security_checks(client: TestClient) -> None:
     # 1. Disallowed file extension
     resp = client.post(
         "/api/v1/bills/upload",
-        data={"vendor_id": "1"},
         files={"bill_file": ("malware.exe", b"MZ...", "application/octet-stream")},
     )
     assert resp.status_code == 400
@@ -383,97 +362,6 @@ def test_file_validation_and_security_checks(client: TestClient) -> None:
     # 2. Spoofed PDF magic bytes
     resp2 = client.post(
         "/api/v1/bills/upload",
-        data={"vendor_id": "1"},
         files={"bill_file": ("fake.pdf", b"not-a-pdf-header", "application/pdf")},
     )
     assert resp2.status_code == 400
-
-    # 3. Non-existent vendor
-    pdf_bytes = make_pdf_bytes(["Hello"])
-    resp3 = client.post(
-        "/api/v1/bills/upload",
-        data={"vendor_id": "9999"},
-        files={"bill_file": ("ok.pdf", pdf_bytes, "application/pdf")},
-    )
-    assert resp3.status_code == 404
-
-
-def test_list_bills_pagination_search_and_filters(
-    client: TestClient, monkeypatch
-) -> None:
-    bills_to_upload = [
-        ("1", "INV-A1", "2026-01-10", "Apex Industrial Supplies Pvt Ltd", 0.95),
-        ("2", "INV-B2", "2026-02-15", "NovaTech Cloud Services", 0.95),
-        ("3", "INV-C3", "2026-03-20", "GreenLeaf Packaging Co", 0.50),  # manual_review
-    ]
-    for vendor_id, inv_no, inv_date, v_name, conf in bills_to_upload:
-        ai_bill = AIExtractedBill(
-            vendor_details=AIVendorDetails(vendor_name=v_name),
-            invoice_number=inv_no,
-            invoice_date=inv_date,
-            items=[
-                AIBillItem(
-                    item_name="Service",
-                    quantity=1,
-                    rate=100,
-                    tax_amount=0,
-                    discount=0,
-                    total=100,
-                )
-            ],
-            amount_details=AIAmountDetails(
-                subtotal=100,
-                discount=0,
-                tax_amount=0,
-                other_charges=0,
-                grand_total=100,
-                currency="INR",
-            ),
-            confidence_score=conf,
-        )
-        monkeypatch.setattr(
-            OpenAIClientWrapper,
-            "create_structured_completion",
-            make_mock_openai_factory(ai_bill),
-        )
-        pdf = make_pdf_bytes([v_name, inv_no, inv_date])
-        r = client.post(
-            "/api/v1/bills/upload",
-            data={"vendor_id": vendor_id},
-            files={"bill_file": (f"{inv_no}.pdf", pdf, "application/pdf")},
-        )
-        assert r.status_code == 201
-
-    # Pagination
-    p1 = client.get("/api/v1/bills?page=1&page_size=2").json()
-    assert p1["success"] is True
-    assert len(p1["data"]["items"]) == 2
-    assert p1["data"]["pagination"]["total_items"] == 3
-    assert p1["data"]["pagination"]["total_pages"] == 2
-
-    # Search by invoice_number
-    by_inv = client.get("/api/v1/bills?invoice_number=INV-B2").json()
-    assert len(by_inv["data"]["items"]) == 1
-    assert by_inv["data"]["items"][0]["invoice_number"] == "INV-B2"
-
-    # Search by vendor_name
-    by_vname = client.get("/api/v1/bills?vendor_name=GreenLeaf").json()
-    assert len(by_vname["data"]["items"]) == 1
-    assert by_vname["data"]["items"][0]["invoice_number"] == "INV-C3"
-
-    # Filter by vendor_id
-    by_vid = client.get("/api/v1/bills?vendor_id=1").json()
-    assert len(by_vid["data"]["items"]) == 1
-    assert by_vid["data"]["items"][0]["vendor_id"] == 1
-
-    # Filter by processing_status
-    by_status = client.get("/api/v1/bills?processing_status=manual_review").json()
-    assert len(by_status["data"]["items"]) == 1
-    assert by_status["data"]["items"][0]["invoice_number"] == "INV-C3"
-
-    # Filter by invoice_date range
-    by_date = client.get(
-        "/api/v1/bills?invoice_date_from=2026-02-01&invoice_date_to=2026-02-28"
-    ).json()
-    assert len(by_date["data"]["items"]) == 1
-    assert by_date["data"]["items"][0]["invoice_number"] == "INV-B2"
