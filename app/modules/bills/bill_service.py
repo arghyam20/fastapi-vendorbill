@@ -3,15 +3,12 @@
 import math
 
 from fastapi import UploadFile
+from sqlalchemy.orm import Session
 
-from app.common.helpers.file_helper import validate_and_save_upload
 from app.core.config import Settings
-from app.modules.bills.extraction.ai_extractor import AIExtractor
-from app.modules.bills.extraction.document_reader import DocumentReader
-from app.modules.bills.extraction.normalizer import BillNormalizer
-from app.modules.bills.extraction.validator import BillValidator
-from app.modules.bills.repository import BillRepository
-from app.modules.bills.schemas import (
+from app.helpers.file_upload import validate_and_save_upload
+from app.helpers.openai_client import OpenAIClientWrapper
+from app.modules.bills.bill_dto import (
     BillListData,
     BillListFilters,
     BillListItem,
@@ -19,30 +16,35 @@ from app.modules.bills.schemas import (
     BillUploadData,
     PaginationMeta,
 )
-from app.modules.vendors.service import VendorService
+from app.modules.bills.bill_repository import BillRepository
+from app.modules.bills.extraction.ai_extractor import AIExtractor
+from app.modules.bills.extraction.document_reader import DocumentReader
+from app.modules.bills.extraction.excel_extractor import ExcelExtractor
+from app.modules.bills.extraction.image_extractor import ImageExtractor
+from app.modules.bills.extraction.normalizer import BillNormalizer
+from app.modules.bills.extraction.ocr_service import OCRService
+from app.modules.bills.extraction.pdf_extractor import PDFExtractor
+from app.modules.bills.extraction.validator import BillValidator
+from app.modules.vendors.vendor_repository import VendorRepository
+from app.modules.vendors.vendor_service import VendorService
 
 
 class BillService:
     """Orchestrates the end-to-end bill extraction and listing workflows."""
 
-    def __init__(
-        self,
-        *,
-        settings: Settings,
-        bill_repository: BillRepository,
-        vendor_service: VendorService,
-        document_reader: DocumentReader,
-        ai_extractor: AIExtractor,
-        normalizer: BillNormalizer,
-        validator: BillValidator,
-    ) -> None:
+    def __init__(self, db: Session, settings: Settings) -> None:
         self._settings = settings
-        self._bill_repository = bill_repository
-        self._vendor_service = vendor_service
-        self._document_reader = document_reader
-        self._ai_extractor = ai_extractor
-        self._normalizer = normalizer
-        self._validator = validator
+        self._bill_repository = BillRepository(db)
+        self._vendor_service = VendorService(VendorRepository(db))
+        ocr_service = OCRService(settings)
+        self._document_reader = DocumentReader(
+            pdf_extractor=PDFExtractor(ocr_service),
+            image_extractor=ImageExtractor(ocr_service),
+            excel_extractor=ExcelExtractor(),
+        )
+        self._ai_extractor = AIExtractor(OpenAIClientWrapper(settings))
+        self._normalizer = BillNormalizer()
+        self._validator = BillValidator()
 
     async def upload_and_extract(
         self, vendor_id: int, bill_file: UploadFile
@@ -57,8 +59,6 @@ class BillService:
         ai_result = self._ai_extractor.extract(doc_content)
         bill_schema = self._normalizer.normalize(ai_result.parsed_data)
 
-        # Populate vendor_name from master record only if missing from bill?
-        # Rule: Never hallucinate or assume missing invoice information. Keep extracted vendor_details as-is.
         is_duplicate = self._bill_repository.exists_duplicate_invoice(
             vendor.id, bill_schema.invoice_number
         )
@@ -68,7 +68,6 @@ class BillService:
             confidence_score=ai_result.confidence_score,
         )
 
-        # Enrich master vendor record if fields were missing on vendor
         self._vendor_service.enrich_vendor_if_missing(
             vendor,
             gst_number=bill_schema.vendor_details.gst_number,

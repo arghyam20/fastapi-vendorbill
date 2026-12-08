@@ -1,6 +1,7 @@
-"""Pydantic schemas for vendors."""
+"""Pydantic DTOs for vendors."""
 
 from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict
 
 

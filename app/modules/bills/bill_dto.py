@@ -1,8 +1,8 @@
-"""Common BillSchema and API request/response schemas."""
+"""Common BillSchema and DTOs for bills."""
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Generic, TypeVar
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
@@ -112,14 +112,3 @@ class BillListFilters(BaseModel):
     processing_status: str | None = None
     invoice_date_from: date | None = None
     invoice_date_to: date | None = None
-
-
-T = TypeVar("T")
-
-
-class ApiResponse(BaseModel, Generic[T]):
-    """Consistent API response envelope."""
-
-    success: bool = True
-    message: str
-    data: T | Any = None

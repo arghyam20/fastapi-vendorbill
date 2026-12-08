@@ -2,15 +2,16 @@
 
 from fastapi import FastAPI
 
+from app.app_module import router
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
-from app.modules.bills.router import router as bills_router
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    settings.upload_path.mkdir(parents=True, exist_ok=True)
     app = FastAPI(
-        title="VendorBill AI",
+        title=settings.APP_NAME,
         description="Automated multi-format vendor bill OCR and AI extraction system.",
         version="1.0.0",
         docs_url="/docs",
@@ -19,7 +20,7 @@ def create_app() -> FastAPI:
     )
 
     register_exception_handlers(app)
-    app.include_router(bills_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(router)
     return app
 
 

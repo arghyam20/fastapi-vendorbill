@@ -6,16 +6,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app.core.config import get_settings
-from app.core.database import Base
-
-# Import all models so Base.metadata registers every table.
-from app.modules.vendors.models import Vendor  # noqa: F401
-from app.modules.bills.models import (  # noqa: F401
-    Bill,
-    BillDocument,
-    BillItem,
-    ExtractionLog,
-)
+from app.database.models import Base
 
 config = context.config
 

@@ -4,12 +4,15 @@ Production-ready FastAPI application that ingests vendor bills in multiple forma
 
 ## Architecture
 
-Modular HMVC-style layout under `app/`:
-- `app/core/`: configuration (`config.py`), SQLAlchemy 2 database setup (`database.py`), global exception handlers (`exceptions.py`)
-- `app/modules/bills/`: `router.py` -> `controller.py` -> `service.py` -> `repository.py`, `models.py`, `schemas.py`, and `extraction/` (`document_reader.py`, `pdf_extractor.py`, `image_extractor.py`, `excel_extractor.py`, `ocr_service.py`, `ai_extractor.py`, `normalizer.py`, `validator.py`)
-- `app/modules/vendors/`: `models.py`, `schemas.py`, `service.py`, `repository.py`
-- `app/common/`: reusable `constants/`, `helpers/`, and `libraries/`
-- `app/migrations/`: Alembic migrations for MySQL
+Modular NestJS-inspired architecture under `app/`:
+- `app/main.py`: FastAPI `create_app()`, middleware/exception registration, and root router mounting
+- `app/app_module.py`: Aggregates feature module routers under `/api/v1`
+- `app/core/`: `config.py`, `dependencies.py` (`Db`, `AppSettings`), `exceptions.py`, `response.py` (`ApiResponse`, `api_response`, `api_error_response`)
+- `app/database/`: `base.py` (`Base`, timestamp helpers), `session.py` (`get_engine`, `get_db`), `models.py` (central model registry), `seed.py`
+- `app/helpers/`: `constants.py`, `file_upload.py`, `date_helper.py`, `decimal_helper.py`, `openai_client.py`
+- `app/modules/bills/`: `bill_module.py`, `bill_controller.py`, `bill_service.py`, `bill_repository.py`, `bill_dto.py`, `bill_entity.py`, and `extraction/` (`document_reader.py`, `pdf_extractor.py`, `image_extractor.py`, `excel_extractor.py`, `ocr_service.py`, `ai_extractor.py`, `normalizer.py`, `validator.py`)
+- `app/modules/vendors/`: `vendor_entity.py`, `vendor_dto.py`, `vendor_repository.py`, `vendor_service.py`
+- `migrations/`: Alembic migrations for MySQL
 
 ## Setup Instructions
 
@@ -49,7 +52,7 @@ CREATE DATABASE vendor_bill_ai CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ```bash
 alembic upgrade head
-python -m scripts.seed_vendors
+python -m app.database.seed
 ```
 
 ### 4. Run the Application

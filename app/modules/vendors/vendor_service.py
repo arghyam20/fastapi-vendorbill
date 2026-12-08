@@ -1,8 +1,8 @@
 """Business logic for vendor lookup and enrichment."""
 
 from app.core.exceptions import NotFoundError
-from app.modules.vendors.models import Vendor
-from app.modules.vendors.repository import VendorRepository
+from app.modules.vendors.vendor_entity import Vendor
+from app.modules.vendors.vendor_repository import VendorRepository
 
 
 class VendorService:

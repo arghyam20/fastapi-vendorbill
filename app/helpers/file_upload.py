@@ -1,16 +1,16 @@
 """Secure file validation and storage helper."""
 
 from dataclasses import dataclass
+import io
 from pathlib import Path
 from uuid import uuid4
 import zipfile
-import io
 
 from fastapi import UploadFile
 
-from app.common.constants.bill_constants import ALLOWED_EXTENSIONS, DocumentCategory
 from app.core.config import Settings
 from app.core.exceptions import FileValidationError
+from app.helpers.constants import ALLOWED_EXTENSIONS, DocumentCategory
 
 
 @dataclass(frozen=True)
@@ -59,7 +59,6 @@ async def validate_and_save_upload(
     if not raw_filename:
         raise FileValidationError("Uploaded file must have a valid filename.")
 
-    # Prevent path traversal by taking only the basename
     safe_original_name = Path(raw_filename).name
     if not safe_original_name or safe_original_name in {".", ".."}:
         raise FileValidationError("Invalid filename.")
@@ -73,7 +72,6 @@ async def validate_and_save_upload(
 
     category, canonical_mime = ALLOWED_EXTENSIONS[extension]
 
-    # Read up to max_upload_size_bytes + 1 to enforce size limit safely
     max_bytes = settings.max_upload_size_bytes
     content = await upload_file.read(max_bytes + 1)
     if not content:
@@ -97,7 +95,6 @@ async def validate_and_save_upload(
     unique_name = f"{uuid4().hex}{extension}"
     destination = (upload_dir / unique_name).resolve()
 
-    # Defense-in-depth path traversal check
     if destination.parent != upload_dir:
         raise FileValidationError("Invalid storage path resolved.")
 

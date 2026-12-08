@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from app.common.constants.bill_constants import DocumentCategory
+from app.helpers.constants import DocumentCategory
 from app.core.exceptions import ExtractionError
 from app.modules.bills.extraction.excel_extractor import ExcelExtractor
 from app.modules.bills.extraction.image_extractor import ImageExtractor

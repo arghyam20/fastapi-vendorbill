@@ -3,13 +3,13 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from app.common.constants.bill_constants import (
+from app.helpers.constants import (
     ExtractionStatus,
     FINANCIAL_TOLERANCE,
     ReviewStatus,
 )
-from app.common.helpers.date_helper import parse_iso_date
-from app.modules.bills.schemas import BillSchema
+from app.helpers.date_helper import parse_iso_date
+from app.modules.bills.bill_dto import BillSchema
 
 
 @dataclass

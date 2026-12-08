@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from app.common.libraries.openai_client import OpenAIClientWrapper
+from app.helpers.openai_client import OpenAIClientWrapper
 from app.core.exceptions import ExtractionError
 from app.modules.bills.extraction.document_reader import DocumentContent
 

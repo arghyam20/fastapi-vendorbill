@@ -1,7 +1,9 @@
 """Seed sample vendors into the configured database for local development."""
 
-from app.core.database import SessionLocal
-from app.modules.vendors.models import Vendor
+from sqlalchemy.orm import sessionmaker
+
+from app.database.session import get_engine
+from app.modules.vendors.vendor_entity import Vendor
 
 
 SAMPLE_VENDORS = [
@@ -29,9 +31,8 @@ SAMPLE_VENDORS = [
 ]
 
 
-def main() -> None:
-    db = SessionLocal()
-    try:
+def seed_vendors() -> None:
+    with sessionmaker(bind=get_engine(), expire_on_commit=False)() as db:
         for data in SAMPLE_VENDORS:
             exists = (
                 db.query(Vendor)
@@ -42,9 +43,7 @@ def main() -> None:
                 db.add(Vendor(**data))
         db.commit()
         print("Sample vendors seeded successfully.")
-    finally:
-        db.close()
 
 
 if __name__ == "__main__":
-    main()
+    seed_vendors()

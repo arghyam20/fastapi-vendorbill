@@ -27,7 +27,6 @@ def normalize_date_str(value: str | date | datetime | None) -> str | None:
         except ValueError:
             return None
 
-    # Try explicit common formats first (day-first for Indian/international invoices)
     explicit_formats = (
         "%d/%m/%Y",
         "%d-%m-%Y",

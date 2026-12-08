@@ -3,14 +3,14 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.common.libraries.openai_client import OpenAIClientWrapper
+from app.helpers.openai_client import OpenAIClientWrapper
+from app.modules.bills.bill_entity import Bill, BillDocument, BillItem, ExtractionLog
 from app.modules.bills.extraction.ai_extractor import (
     AIAmountDetails,
     AIBillItem,
     AIExtractedBill,
     AIVendorDetails,
 )
-from app.modules.bills.models import Bill, BillDocument, BillItem, ExtractionLog
 from tests.conftest import (
     make_excel_bytes,
     make_image_bytes,

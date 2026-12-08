@@ -1,10 +1,10 @@
-"""SQLAlchemy models for bills, bill_items, bill_documents, and extraction_logs."""
+"""SQLAlchemy entities for bills, bill_items, bill_documents, and extraction_logs."""
 
 from datetime import date, datetime
 from decimal import Decimal
+
 from sqlalchemy import (
     Date,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -12,11 +12,10 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
-    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base
+from app.database.base import Base, created_at_column, updated_at_column
 
 
 class Bill(Base):
@@ -55,12 +54,8 @@ class Bill(Base):
         String(32), nullable=False, default="pending_review", index=True
     )
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime, server_default=func.now(), nullable=False
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime, server_default=func.now(), onupdate=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
 
     vendor = relationship("Vendor", back_populates="bills")
     items = relationship("BillItem", back_populates="bill", cascade="all, delete-orphan")
@@ -107,9 +102,7 @@ class BillDocument(Base):
     file_path: Mapped[str] = mapped_column(String(500), nullable=False, unique=True)
     file_type: Mapped[str] = mapped_column(String(100), nullable=False)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime, server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
 
     bill = relationship("Bill", back_populates="documents")
 
@@ -128,8 +121,6 @@ class ExtractionLog(Base):
     raw_ai_response: Mapped[str | None] = mapped_column(Text, nullable=True)
     confidence_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime, server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
 
     bill = relationship("Bill", back_populates="extraction_logs")

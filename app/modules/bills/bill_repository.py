@@ -5,11 +5,11 @@ from decimal import Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.common.helpers.date_helper import parse_iso_date
-from app.common.helpers.file_helper import SavedFileInfo
-from app.modules.bills.models import Bill, BillDocument, BillItem, ExtractionLog
-from app.modules.bills.schemas import BillListFilters, BillSchema
-from app.modules.vendors.models import Vendor
+from app.helpers.date_helper import parse_iso_date
+from app.helpers.file_upload import SavedFileInfo
+from app.modules.bills.bill_dto import BillListFilters, BillSchema
+from app.modules.bills.bill_entity import Bill, BillDocument, BillItem, ExtractionLog
+from app.modules.vendors.vendor_entity import Vendor
 
 
 class BillRepository:

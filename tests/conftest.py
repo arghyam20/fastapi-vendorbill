@@ -14,10 +14,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings, get_settings
-from app.core.database import Base, get_db
+from app.database.base import Base
+from app.database.session import get_db
 from app.main import create_app
 from app.modules.bills.extraction.ai_extractor import AIExtractedBill
-from app.modules.vendors.models import Vendor
+from app.modules.vendors.vendor_entity import Vendor
 
 
 @pytest.fixture()
